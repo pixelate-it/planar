@@ -1,62 +1,11 @@
-const vertex = `#version 300 es
+import vertex from "./shaders/fullscreen.vert.glsl?raw";
+import common from "./shaders/common.glsl?raw";
+import image from "./shaders/image.frag.glsl?raw";
+import shape from "./shaders/shape.frag.glsl?raw";
 
-void main() {
-    float x = gl_VertexID == 1 ? 3.0 : -1.0;
-    float y = gl_VertexID == 2 ? 3.0 : -1.0;
-
-    gl_Position = vec4(x, y, 0.0, 1.0);
-}`;
-
-const header = `#version 300 es
-precision highp float;
-
-uniform vec4 rect;
-uniform vec4 tint;
-uniform vec2 units;
-
-out vec4 color;
-
-vec2 localPosition() {
-    vec2 device = vec2(gl_FragCoord.x, -gl_FragCoord.y);
-
-    return (device - rect.xy) * units;
-}
-`;
-
-const imageFragment =
-    header +
-    `
-uniform highp sampler2D image;
-
-void main() {
-    vec2 uv = localPosition() / rect.zw;
-
-    color = texture(image, uv);
-    color.a *= tint.a;
-}`;
-
-const shapeFragment =
-    header +
-    `
-uniform vec2 shape;
-
-void main() {
-    vec2 p = localPosition();
-    float pitch = shape.x;
-    float stroke = shape.y;
-
-    if (pitch > 0.0) {
-        vec2 offset = mod(p, pitch);
-
-        if (all(greaterThanEqual(offset, units))) discard;
-    } else if (stroke > 0.0) {
-        vec2 edge = min(p, rect.zw - p);
-
-        if (all(greaterThanEqual(edge, units * stroke))) discard;
-    }
-
-    color = tint;
-}`;
+// The common header owns the version directive. Keep it first in both programs.
+const imageFragment = common + "\n" + image;
+const shapeFragment = common + "\n" + shape;
 
 function attach(
     gl: WebGL2RenderingContext,

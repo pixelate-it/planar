@@ -20,7 +20,7 @@
     "scripts": {
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "build": "tsc",
+        "build": "tsc && node scripts/inline-shaders.mjs",
         "typecheck": "tsc --noEmit",
         "test": "pnpm build && node --test test/*.test.mjs",
         "playground": "pnpm build && node playground/serve.mjs"

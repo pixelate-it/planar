@@ -118,3 +118,15 @@ Mozilla Public License 2.0. See [LICENSE](LICENSE).
 
 Run `pnpm format` to apply Prettier or `pnpm format:check` for the same
 read-only check used in CI.
+
+## Shader sources
+
+Edit the GLSL ES 3.00 files in `src/shaders/`. The fullscreen vertex shader
+is shared by the image and shape programs. Each fragment shader starts with
+the contents of `common.glsl`, including the version directive.
+
+Vite can import the source checkout directly using its built-in `?raw` support.
+For other consumers, `pnpm build` runs TypeScript and embeds the shader sources
+in `dist/shader.js`. The built ESM works in browsers without a GLSL loader or
+additional shader requests. Run the build again after changing GLSL when using
+the standalone playground.
