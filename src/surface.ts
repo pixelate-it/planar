@@ -1,4 +1,11 @@
 export type Pixels = Uint8Array | Uint8ClampedArray;
+export type ImageSource = HTMLCanvasElement | HTMLImageElement;
+
+export function dimensions(source: ImageSource) {
+    return "naturalWidth" in source
+        ? ([source.naturalWidth, source.naturalHeight] as const)
+        : ([source.width, source.height] as const);
+}
 
 interface Region {
     left: number;
@@ -9,8 +16,8 @@ interface Region {
 
 const LIMIT = 24;
 
-/** A borrowed, tightly packed RGBA8 buffer, top row first, straight alpha. */
-export class Surface {
+/** Borrowed RGBA8 pixels or a decoded browser image. */
+export class Surface<T extends Pixels | ImageSource = Pixels> {
     /** @internal */ readonly regions: Region[] = [];
     /** @internal */ count = 0;
     /** @internal */ live = true;
@@ -19,18 +26,36 @@ export class Surface {
     constructor(
         readonly width: number,
         readonly height: number,
-        readonly data: Pixels,
+        private source: T,
         private readonly notify: () => void,
-        private readonly release: (surface: Surface) => void,
+        private readonly release: (
+            surface: Surface<Pixels | ImageSource>,
+        ) => void,
     ) {
         if (
             !Number.isSafeInteger(width) ||
             !Number.isSafeInteger(height) ||
             width < 1 ||
             height < 1 ||
-            data.byteLength !== width * height * 4
+            (ArrayBuffer.isView(source) &&
+                source.byteLength !== width * height * 4)
         )
             throw new RangeError("Invalid RGBA8 dimensions");
+    }
+
+    get data() {
+        return this.source;
+    }
+
+    /** Replace a decoded image without reallocating its GPU storage. */
+    replace(this: Surface<ImageSource>, source: ImageSource) {
+        const [width, height] = dimensions(source);
+
+        if (width !== this.width || height !== this.height)
+            throw new RangeError("Image dimensions changed");
+
+        this.source = source;
+        this.update();
     }
 
     /** Mark changed pixels. The default region is the entire surface. */

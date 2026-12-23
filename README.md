@@ -67,6 +67,11 @@ function unmount() {
   half-open rectangle or `surface.update()` for all pixels. Pending rectangles
   are merged and clipped. Call `surface.destroy()` to free textures and remove
   its layers. Keep the CPU data alive for context restoration.
+- `renderer.image(source)` borrows a decoded HTMLImageElement or HTMLCanvasElement
+  and uploads directly without reading pixels back into JavaScript. Use same-origin
+  or CORS-enabled images. Keep the source available at its original dimensions
+  for context recovery. After drawing into a canvas call update as above.
+  Call `surface.replace(next)` for a new image of the same dimensions.
 - `renderer.layers` draws back to front. Layer fields are optional. A surface
   uses its native dimensions by default. Override x, y, width and height in
   world coordinates, opacity in [0,1] and visible. Set linear to true for

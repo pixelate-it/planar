@@ -76,9 +76,27 @@ test("tile offsets, partial upload, loss, reallocation and deletion", () => {
     renderer.render();
     assert.equal(uploads().length, 6);
 
+    const first = { width: 4, height: 4 };
+    const next = { naturalWidth: 4, naturalHeight: 4 };
+    const image = renderer.image(first);
+
+    renderer.layers.push({ surface: image });
+    renderer.render();
+    assert.equal(uploads().at(-1).at(-1), first);
+
+    const allocated = () => calls.filter(([n]) => n === "createTexture").length;
+    const before = allocated();
+
+    image.replace(next);
+    renderer.render();
+
+    assert.equal(uploads().at(-1).at(-1), next);
+    assert.equal(allocated(), before);
+    assert.throws(() => image.replace({ width: 10, height: 10 }));
+
     renderer.destroy();
     renderer.destroy();
-    assert.equal(calls.filter(([n]) => n === "deleteTexture").length, 2);
+    assert.equal(calls.filter(([n]) => n === "deleteTexture").length, 3);
     assert.equal(calls.filter(([n]) => n === "deleteProgram").length, 2);
     assert.throws(() => s.update());
 });

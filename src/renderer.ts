@@ -1,9 +1,16 @@
 import { Camera, type CameraOptions } from "./camera.js";
-import { Surface, type Pixels } from "./surface.js";
+import {
+    Surface,
+    dimensions,
+    type Pixels,
+    type ImageSource,
+} from "./surface.js";
 import { program } from "./shader.js";
 
+type Texture = Surface<Pixels | ImageSource>;
+
 export interface Layer {
-    surface?: Surface;
+    surface?: Texture;
     /** Bilinear sampling for labels and icons. Pixel art uses nearest by default. */
     linear?: boolean;
     /** Top left in world coordinates. */
@@ -49,9 +56,9 @@ export class Renderer {
     readonly layers: Layer[] = [];
 
     private readonly gl: WebGL2RenderingContext;
-    private readonly tiles = new Map<Surface, Tile[]>();
+    private readonly tiles = new Map<Texture, Tile[]>();
 
-    private image!: ReturnType<typeof program>;
+    private imageProgram!: ReturnType<typeof program>;
     private solid!: ReturnType<typeof program>;
 
     private pending: number | null = null;
@@ -89,12 +96,12 @@ export class Renderer {
     private setup() {
         const gl = this.gl;
 
-        this.image = program(gl, true);
+        this.imageProgram = program(gl, true);
 
         try {
             this.solid = program(gl, false);
         } catch (error) {
-            gl.deleteProgram(this.image.p);
+            gl.deleteProgram(this.imageProgram.p);
             throw error;
         }
 
@@ -131,6 +138,21 @@ export class Renderer {
         height: number,
         data: Pixels = new Uint8Array(width * height * 4),
     ): Surface {
+        return this.allocate(width, height, data);
+    }
+
+    /** Upload a loaded browser image directly, avoiding a CPU readback. */
+    image(source: ImageSource): Surface<ImageSource> {
+        const [width, height] = dimensions(source);
+
+        return this.allocate(width, height, source);
+    }
+
+    private allocate<T extends Pixels | ImageSource>(
+        width: number,
+        height: number,
+        data: T,
+    ) {
         if (this.disposed) throw Error("Renderer disposed");
 
         const surface = new Surface(
@@ -161,7 +183,7 @@ export class Renderer {
         return surface;
     }
 
-    private release = (surface: Surface) => {
+    private release = (surface: Texture) => {
         for (const tile of this.tiles.get(surface)!) {
             if (tile.texture) this.gl.deleteTexture(tile.texture);
         }
@@ -176,7 +198,7 @@ export class Renderer {
     };
 
     private upload(
-        surface: Surface,
+        surface: Texture,
         tile: Tile,
         x: number,
         y: number,
@@ -184,6 +206,32 @@ export class Renderer {
         bottom: number,
     ) {
         const gl = this.gl;
+
+        const source = surface.data;
+
+        if (!ArrayBuffer.isView(source)) {
+            gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x);
+            gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+
+            try {
+                gl.texSubImage2D(
+                    gl.TEXTURE_2D,
+                    0,
+                    x - tile.x,
+                    y - tile.y,
+                    right - x,
+                    bottom - y,
+                    gl.RGBA,
+                    gl.UNSIGNED_BYTE,
+                    source,
+                );
+            } finally {
+                gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+                gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+            }
+
+            return;
+        }
 
         gl.texSubImage2D(
             gl.TEXTURE_2D,
@@ -194,12 +242,12 @@ export class Renderer {
             bottom - y,
             gl.RGBA,
             gl.UNSIGNED_BYTE,
-            surface.data,
+            source,
             (surface.width * y + x) * 4,
         );
     }
 
-    private flush(surface: Surface, tiles: Tile[]) {
+    private flush(surface: Texture, tiles: Tile[]) {
         const gl = this.gl;
 
         surface.prepareUpload();
@@ -225,7 +273,7 @@ export class Renderer {
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     }
 
-    private bind(surface: Surface, tile: Tile, linear: boolean) {
+    private bind(surface: Texture, tile: Tile, linear: boolean) {
         const gl = this.gl;
 
         if (tile.texture) {
@@ -348,7 +396,7 @@ export class Renderer {
         const scaleY = surface ? (zoomY * height) / surface.height : zoomY;
 
         const gl = this.gl;
-        const shader = surface ? this.image : this.solid;
+        const shader = surface ? this.imageProgram : this.solid;
         const rgb = layer.color ?? 0xffffff;
 
         gl.useProgram(shader.p);
@@ -445,7 +493,7 @@ export class Renderer {
 
         if (!this.lost) {
             this.gl.useProgram(null);
-            this.gl.deleteProgram(this.image.p);
+            this.gl.deleteProgram(this.imageProgram.p);
             this.gl.deleteProgram(this.solid.p);
         }
     }
