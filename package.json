@@ -1,0 +1,29 @@
+{
+  "name": "@pixelate-it/planar",
+  "description": "A lightweight WebGL engine for interactive pixel canvases.",
+  "version": "0.1.0",
+  "license": "MPL-2.0",
+  "repository": "github:pixelate-it/planar",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm build && node --test test/*.test.mjs",
+    "playground": "pnpm build && node playground/serve.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}
