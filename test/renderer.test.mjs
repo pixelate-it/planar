@@ -26,18 +26,35 @@ test("tile offsets, partial upload, loss, reallocation and deletion", () => {
         getContext: () => gl,
     });
 
-    const renderer = new Renderer(canvas, { schedule: () => {} });
+    let scheduled = 0;
+    const renderer = new Renderer(canvas, {
+        schedule: () => scheduled++,
+        animate: () => true,
+    });
+
     renderer.camera.set(4, 2);
 
     const s = renderer.surface(8, 4);
     renderer.layers.push({ surface: s });
 
     const uploads = () => calls.filter(([name]) => name === "texSubImage2D");
-    renderer.render();
+    scheduled = 0;
+    renderer.render(0);
+    assert.equal(scheduled, 1);
+
     assert.deepEqual(
         uploads().map((a) => a.at(-1)),
         [0, 16],
     );
+    const params = () => calls.filter(([n]) => n === "texParameteri");
+    const initial = params().length;
+    renderer.render();
+    assert.equal(params().length, initial);
+
+    renderer.layers[0].linear = true;
+    renderer.render();
+    assert.equal(params().length, initial + 4);
+
     s.update(3, 2, 2, 1);
     renderer.render();
     assert.deepEqual(

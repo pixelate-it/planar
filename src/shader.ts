@@ -29,10 +29,9 @@ const imageFragment =
 uniform highp sampler2D image;
 
 void main() {
-    ivec2 last = textureSize(image, 0) - 1;
-    ivec2 pixel = ivec2(floor(localPosition()));
+    vec2 uv = localPosition() / rect.zw;
 
-    color = texelFetch(image, clamp(pixel, ivec2(0), last), 0);
+    color = texture(image, uv);
     color.a *= tint.a;
 }`;
 

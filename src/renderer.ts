@@ -4,6 +4,8 @@ import { program } from "./shader.js";
 
 export interface Layer {
     surface?: Surface;
+    /** Bilinear sampling for labels and icons. Pixel art uses nearest by default. */
+    linear?: boolean;
     /** Top left in world coordinates. */
     x?: number;
     y?: number;
@@ -34,6 +36,7 @@ interface Tile {
     w: number;
     h: number;
     texture: WebGLTexture | null;
+    linear?: boolean;
 }
 
 const red = (c: number) => ((c >>> 16) & 255) / 255;
@@ -54,7 +57,7 @@ export class Renderer {
     private pending: number | null = null;
     private lost = false;
     private disposed = false;
-    private time = 0;
+    private time: number | null = null;
     private drawing = false;
 
     constructor(
@@ -221,11 +224,14 @@ export class Renderer {
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     }
 
-    private bind(surface: Surface, tile: Tile) {
+    private bind(surface: Surface, tile: Tile, linear: boolean) {
         const gl = this.gl;
 
         if (tile.texture) {
             gl.bindTexture(gl.TEXTURE_2D, tile.texture);
+
+            if (tile.linear !== linear) this.filter(tile, linear);
+
             return;
         }
         tile.texture = gl.createTexture();
@@ -234,8 +240,10 @@ export class Renderer {
 
         gl.bindTexture(gl.TEXTURE_2D, tile.texture);
         gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, tile.w, tile.h);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        this.filter(tile, linear);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, surface.width);
         this.upload(
             surface,
@@ -246,6 +254,15 @@ export class Renderer {
             tile.y + tile.h,
         );
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    }
+
+    private filter(tile: Tile, linear: boolean) {
+        const gl = this.gl;
+        const mode = linear ? gl.LINEAR : gl.NEAREST;
+
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mode);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mode);
+        tile.linear = linear;
     }
 
     /** Queue one frame. Safe to call repeatedly. */
@@ -265,7 +282,8 @@ export class Renderer {
 
         this.pending = null;
 
-        const dt = this.time ? Math.max(0, now - this.time) : 1000 / 60;
+        const dt =
+            this.time !== null ? Math.max(0, now - this.time) : 1000 / 60;
 
         this.drawing = true;
 
@@ -273,7 +291,7 @@ export class Renderer {
             const moving = this.camera.step(dt);
             const again = this.options.animate?.(dt);
 
-            this.time = moving || again ? now : 0;
+            this.time = moving || again ? now : null;
         } finally {
             this.drawing = false;
         }
@@ -298,7 +316,7 @@ export class Renderer {
             this.drawLayer(layer, width, height, scaleX, scaleY);
         }
 
-        if (this.time) this.invalidate();
+        if (this.time !== null) this.invalidate();
     };
 
     private drawLayer(
@@ -370,7 +388,7 @@ export class Renderer {
 
             if (right <= left || bottom <= top) continue;
 
-            if (tile) this.bind(surface!, tile);
+            if (tile) this.bind(surface!, tile, !!layer.linear);
 
             gl.scissor(left, screenHeight - bottom, right - left, bottom - top);
             gl.uniform4f(
@@ -388,7 +406,7 @@ export class Renderer {
         if (this.pending !== null) cancelAnimationFrame(this.pending);
 
         this.pending = null;
-        this.time = 0;
+        this.time = null;
     }
 
     private onLoss = (event: Event) => {

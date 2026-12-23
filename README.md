@@ -69,7 +69,8 @@ function unmount() {
   its layers. Keep the CPU data alive for context restoration.
 - `renderer.layers` draws back to front. Layer fields are optional. A surface
   uses its native dimensions by default. Override x, y, width and height in
-  world coordinates, opacity in [0,1] and visible. A layer without a surface
+  world coordinates, opacity in [0,1] and visible. Set linear to true for
+  bilinear sampling of labels or icons. Filtering clamps at tile boundaries. A layer without a surface
   draws a solid RGB color, a grid with world-unit pitch or an inside outline
   in device pixels. Call `renderer.invalidate()` after modifying layers.
   `renderer.destroy()` removes listeners and disposes all surfaces and programs.
