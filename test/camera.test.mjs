@@ -6,10 +6,13 @@ test("fractional zoom, offset origin, and round trip", () => {
     const camera = new Camera({ minZoom: 0.5, maxZoom: 8 });
     camera.resize(751, 459);
     camera.set(-132.25, 8, 2.7);
+
     const p = camera.screenToWorld(31, 83);
     camera.zoomAt(31, 83, 400);
     assert.equal(camera.zoom, 8);
+
     const out = camera.worldToScreen(p.x, p.y);
+
     assert.ok(Math.hypot(out.x - 31, out.y - 83) < 1e-9);
     camera.pan(12, -5);
     assert.equal(camera.worldToScreen(p.x, p.y, out), out);

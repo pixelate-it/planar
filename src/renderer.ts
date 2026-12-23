@@ -35,6 +35,7 @@ interface Tile {
     h: number;
     texture: WebGLTexture | null;
 }
+
 const red = (c: number) => ((c >>> 16) & 255) / 255;
 const green = (c: number) => ((c >>> 8) & 255) / 255;
 const blue = (c: number) => (c & 255) / 255;
@@ -43,10 +44,13 @@ export class Renderer {
     readonly camera: Camera;
     /** Back to front. Call invalidate after editing this list or its entries. */
     readonly layers: Layer[] = [];
+
     private readonly gl: WebGL2RenderingContext;
     private readonly tiles = new Map<Surface, Tile[]>();
+
     private image!: ReturnType<typeof program>;
     private solid!: ReturnType<typeof program>;
+
     private pending: number | null = null;
     private lost = false;
     private disposed = false;
@@ -63,12 +67,16 @@ export class Renderer {
             depth: false,
             stencil: false,
         });
+
         if (!gl) throw Error("Planar requires WebGL 2");
+
         this.gl = gl;
         this.camera = new Camera({ ...options, change: this.invalidate });
         this.setup();
+
         canvas.addEventListener("webglcontextlost", this.onLoss);
         canvas.addEventListener("webglcontextrestored", this.onRestore);
+
         this.resize(
             canvas.clientWidth || canvas.width,
             canvas.clientHeight || canvas.height,
@@ -77,15 +85,20 @@ export class Renderer {
 
     private setup() {
         const gl = this.gl;
+
         this.image = program(gl, true);
+
         try {
             this.solid = program(gl, false);
         } catch (error) {
             gl.deleteProgram(this.image.p);
             throw error;
         }
+
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
         const c = this.options.background ?? 0;
+
         gl.clearColor(red(c), green(c), blue(c), 1);
     }
 
@@ -97,11 +110,15 @@ export class Renderer {
     ) {
         if (!(dpr > 0 && Number.isFinite(dpr)))
             throw new RangeError("Invalid pixel ratio");
+
         this.camera.resize(width, height);
-        const w = Math.max(1, Math.round(width * dpr)),
-            h = Math.max(1, Math.round(height * dpr));
+
+        const w = Math.max(1, Math.round(width * dpr));
+        const h = Math.max(1, Math.round(height * dpr));
+
         if (this.canvas.width !== w) this.canvas.width = w;
         if (this.canvas.height !== h) this.canvas.height = h;
+
         this.invalidate();
     }
 
@@ -112,16 +129,19 @@ export class Renderer {
         data: Pixels = new Uint8Array(width * height * 4),
     ): Surface {
         if (this.disposed) throw Error("Renderer disposed");
-        const s = new Surface(
+
+        const surface = new Surface(
             width,
             height,
             data,
             this.invalidate,
             this.release,
         );
+
         const max = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) || 4096;
         const tiles: Tile[] = [];
-        for (let y = 0; y < height; y += max)
+
+        for (let y = 0; y < height; y += max) {
             for (let x = 0; x < width; x += max) {
                 tiles.push({
                     x,
@@ -131,76 +151,100 @@ export class Renderer {
                     texture: null,
                 });
             }
-        this.tiles.set(s, tiles);
-        return s;
+        }
+
+        this.tiles.set(surface, tiles);
+
+        return surface;
     }
 
-    private release = (s: Surface) => {
-        for (const tile of this.tiles.get(s)!)
+    private release = (surface: Surface) => {
+        for (const tile of this.tiles.get(surface)!) {
             if (tile.texture) this.gl.deleteTexture(tile.texture);
-        this.tiles.delete(s);
-        for (let i = this.layers.length - 1; i >= 0; i--)
-            if (this.layers[i].surface === s) this.layers.splice(i, 1);
+        }
+
+        this.tiles.delete(surface);
+
+        for (let i = this.layers.length - 1; i >= 0; i--) {
+            if (this.layers[i].surface === surface) this.layers.splice(i, 1);
+        }
+
         this.invalidate();
     };
 
     private upload(
-        s: Surface,
-        t: Tile,
+        surface: Surface,
+        tile: Tile,
         x: number,
         y: number,
         right: number,
         bottom: number,
     ) {
         const gl = this.gl;
+
         gl.texSubImage2D(
             gl.TEXTURE_2D,
             0,
-            x - t.x,
-            y - t.y,
+            x - tile.x,
+            y - tile.y,
             right - x,
             bottom - y,
             gl.RGBA,
             gl.UNSIGNED_BYTE,
-            s.data,
-            (s.width * y + x) * 4,
+            surface.data,
+            (surface.width * y + x) * 4,
         );
     }
 
-    private flush(s: Surface, tiles: Tile[]) {
+    private flush(surface: Surface, tiles: Tile[]) {
         const gl = this.gl;
-        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, s.width);
-        for (const t of tiles) {
-            if (!t.texture) continue;
-            gl.bindTexture(gl.TEXTURE_2D, t.texture);
-            for (let i = 0; i < s.count; i++) {
-                const r = s.regions[i];
-                const x = Math.max(t.x, r.left),
-                    y = Math.max(t.y, r.top),
-                    right = Math.min(t.x + t.w, r.right),
-                    bottom = Math.min(t.y + t.h, r.bottom);
+
+        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, surface.width);
+
+        for (const tile of tiles) {
+            if (!tile.texture) continue;
+
+            gl.bindTexture(gl.TEXTURE_2D, tile.texture);
+
+            for (let i = 0; i < surface.count; i++) {
+                const region = surface.regions[i];
+                const x = Math.max(tile.x, region.left);
+                const y = Math.max(tile.y, region.top);
+                const right = Math.min(tile.x + tile.w, region.right);
+                const bottom = Math.min(tile.y + tile.h, region.bottom);
+
                 if (x < right && y < bottom)
-                    this.upload(s, t, x, y, right, bottom);
+                    this.upload(surface, tile, x, y, right, bottom);
             }
         }
-        s.count = 0;
+        surface.count = 0;
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     }
 
-    private bind(s: Surface, t: Tile) {
+    private bind(surface: Surface, tile: Tile) {
         const gl = this.gl;
-        if (t.texture) {
-            gl.bindTexture(gl.TEXTURE_2D, t.texture);
+
+        if (tile.texture) {
+            gl.bindTexture(gl.TEXTURE_2D, tile.texture);
             return;
         }
-        t.texture = gl.createTexture();
-        if (!t.texture) throw Error("Cannot allocate WebGL texture");
-        gl.bindTexture(gl.TEXTURE_2D, t.texture);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, t.w, t.h);
+        tile.texture = gl.createTexture();
+
+        if (!tile.texture) throw Error("Cannot allocate WebGL texture");
+
+        gl.bindTexture(gl.TEXTURE_2D, tile.texture);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, tile.w, tile.h);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, s.width);
-        this.upload(s, t, t.x, t.y, t.x + t.w, t.y + t.h);
+        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, surface.width);
+        this.upload(
+            surface,
+            tile,
+            tile.x,
+            tile.y,
+            tile.x + tile.w,
+            tile.y + tile.h,
+        );
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     }
 
@@ -208,6 +252,7 @@ export class Renderer {
     invalidate = () => {
         if (this.disposed || this.drawing || this.lost || this.pending !== null)
             return;
+
         if (this.options.schedule) this.options.schedule();
         else this.pending = requestAnimationFrame(this.render);
     };
@@ -215,92 +260,170 @@ export class Renderer {
     /** Draw immediately or pass to the host frame scheduler. */
     render = (now = performance.now()) => {
         if (this.lost || this.disposed) return;
+
         if (this.pending !== null) cancelAnimationFrame(this.pending);
+
         this.pending = null;
+
         const dt = this.time ? Math.max(0, now - this.time) : 1000 / 60;
+
         this.drawing = true;
-        const moving = this.camera.step(dt);
-        const again = this.options.animate?.(dt);
-        this.drawing = false;
-        this.time = moving || again ? now : 0;
+
+        try {
+            const moving = this.camera.step(dt);
+            const again = this.options.animate?.(dt);
+
+            this.time = moving || again ? now : 0;
+        } finally {
+            this.drawing = false;
+        }
+
         const gl = this.gl;
-        const w = gl.drawingBufferWidth,
-            h = gl.drawingBufferHeight;
-        gl.viewport(0, 0, w, h);
+        const width = gl.drawingBufferWidth;
+        const height = gl.drawingBufferHeight;
+
+        gl.viewport(0, 0, width, height);
         gl.disable(gl.SCISSOR_TEST);
         gl.clear(gl.COLOR_BUFFER_BIT);
+
         gl.enable(gl.SCISSOR_TEST);
         gl.enable(gl.BLEND);
-        const c = this.camera,
-            zx = (c.zoom * w) / c.width,
-            zy = (c.zoom * h) / c.height;
+
+        const scaleX = (this.camera.zoom * width) / this.camera.width;
+        const scaleY = (this.camera.zoom * height) / this.camera.height;
+
         for (const layer of this.layers) {
-            const a = layer.opacity ?? 1;
-            if (layer.visible === false || a <= 0) continue;
-            const s = layer.surface;
-            const tiles = s ? this.tiles.get(s) : undefined;
-            if (s && !tiles) throw Error("Surface does not belong to renderer");
-            const width = layer.width ?? s?.width ?? 1,
-                height = layer.height ?? s?.height ?? 1;
-            if (width <= 0 || height <= 0) continue;
-            const x0 = ((layer.x ?? 0) - c.x) * zx + w / 2,
-                y0 = ((layer.y ?? 0) - c.y) * zy + h / 2;
-            const scaleX = s ? (zx * width) / s.width : zx,
-                scaleY = s ? (zy * height) / s.height : zy;
-            const p = s ? this.image : this.solid;
-            gl.useProgram(p.p);
-            const rgb = layer.color ?? 0xffffff;
-            gl.uniform4f(p.tint, red(rgb), green(rgb), blue(rgb), a);
-            gl.uniform2f(p.units, 1 / scaleX, 1 / scaleY);
-            if (!s) gl.uniform2f(p.shape, layer.grid ?? 0, layer.outline ?? 0);
-            if (s && s.count) this.flush(s, tiles!);
-            for (let i = 0; i < (tiles?.length ?? 1); i++) {
-                const t = tiles?.[i];
-                const x = x0 + (t?.x ?? 0) * scaleX,
-                    y = y0 + (t?.y ?? 0) * scaleY;
-                const tw = t?.w ?? width,
-                    th = t?.h ?? height;
-                // Pixel centers sample half-open world rectangles.
-                const left = Math.max(0, Math.ceil(x - 0.5)),
-                    top = Math.max(0, Math.ceil(y - 0.5));
-                const right = Math.min(w, Math.ceil(x + tw * scaleX - 0.5)),
-                    bottom = Math.min(h, Math.ceil(y + th * scaleY - 0.5));
-                if (right <= left || bottom <= top) continue;
-                if (t) this.bind(s!, t);
-                gl.scissor(left, h - bottom, right - left, bottom - top);
-                gl.uniform4f(p.rect, x, y - h, tw, th);
-                gl.drawArrays(gl.TRIANGLES, 0, 3);
-            }
+            if (layer.visible === false || layer.opacity === 0) continue;
+
+            this.drawLayer(layer, width, height, scaleX, scaleY);
         }
-        if (moving || again) this.invalidate();
+
+        if (this.time) this.invalidate();
     };
+
+    private drawLayer(
+        layer: Layer,
+        screenWidth: number,
+        screenHeight: number,
+        zoomX: number,
+        zoomY: number,
+    ) {
+        const surface = layer.surface;
+        const tiles = surface && this.tiles.get(surface);
+
+        if (surface && !tiles) {
+            throw Error("Surface does not belong to renderer");
+        }
+
+        const width = layer.width ?? surface?.width ?? 1;
+        const height = layer.height ?? surface?.height ?? 1;
+
+        if (width <= 0 || height <= 0) return;
+
+        const originX =
+            ((layer.x ?? 0) - this.camera.x) * zoomX + screenWidth / 2;
+        const originY =
+            ((layer.y ?? 0) - this.camera.y) * zoomY + screenHeight / 2;
+
+        const scaleX = surface ? (zoomX * width) / surface.width : zoomX;
+        const scaleY = surface ? (zoomY * height) / surface.height : zoomY;
+
+        const gl = this.gl;
+        const shader = surface ? this.image : this.solid;
+        const rgb = layer.color ?? 0xffffff;
+
+        gl.useProgram(shader.p);
+        gl.uniform4f(
+            shader.tint,
+            red(rgb),
+            green(rgb),
+            blue(rgb),
+            layer.opacity ?? 1,
+        );
+        gl.uniform2f(shader.units, 1 / scaleX, 1 / scaleY);
+
+        if (!surface) {
+            gl.uniform2f(shader.shape, layer.grid ?? 0, layer.outline ?? 0);
+        } else if (surface.count) {
+            this.flush(surface, tiles!);
+        }
+
+        for (let i = 0; i < (tiles?.length ?? 1); i++) {
+            const tile = tiles?.[i];
+            const x = originX + (tile?.x ?? 0) * scaleX;
+            const y = originY + (tile?.y ?? 0) * scaleY;
+
+            const tileWidth = tile?.w ?? width;
+            const tileHeight = tile?.h ?? height;
+
+            // Pixel centers sample half-open world rectangles.
+            const left = Math.max(0, Math.ceil(x - 0.5));
+            const top = Math.max(0, Math.ceil(y - 0.5));
+            const right = Math.min(
+                screenWidth,
+                Math.ceil(x + tileWidth * scaleX - 0.5),
+            );
+            const bottom = Math.min(
+                screenHeight,
+                Math.ceil(y + tileHeight * scaleY - 0.5),
+            );
+
+            if (right <= left || bottom <= top) continue;
+
+            if (tile) this.bind(surface!, tile);
+
+            gl.scissor(left, screenHeight - bottom, right - left, bottom - top);
+            gl.uniform4f(
+                shader.rect,
+                x,
+                y - screenHeight,
+                tileWidth,
+                tileHeight,
+            );
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+    }
 
     private cancel() {
         if (this.pending !== null) cancelAnimationFrame(this.pending);
+
         this.pending = null;
         this.time = 0;
     }
+
     private onLoss = (event: Event) => {
         event.preventDefault();
         this.lost = true;
         this.cancel();
-        for (const list of this.tiles.values())
-            for (const t of list) t.texture = null;
+
+        for (const list of this.tiles.values()) {
+            for (const tile of list) {
+                tile.texture = null;
+            }
+        }
     };
+
     private onRestore = () => {
         this.setup();
         this.lost = false;
         this.invalidate();
     };
+
     /** Cancel scheduled work and release resources without removing the canvas. */
     destroy() {
         if (this.disposed) return;
+
         this.disposed = true;
         this.cancel();
         this.canvas.removeEventListener("webglcontextlost", this.onLoss);
         this.canvas.removeEventListener("webglcontextrestored", this.onRestore);
-        for (const s of this.tiles.keys()) s.destroy();
+
+        for (const surface of this.tiles.keys()) {
+            surface.destroy();
+        }
+
         this.layers.length = 0;
+
         if (!this.lost) {
             this.gl.useProgram(null);
             this.gl.deleteProgram(this.image.p);

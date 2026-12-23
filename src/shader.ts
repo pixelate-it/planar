@@ -1,63 +1,102 @@
 const vertex = `#version 300 es
-void main(){
-    gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
+
+void main() {
+    float x = gl_VertexID == 1 ? 3.0 : -1.0;
+    float y = gl_VertexID == 2 ? 3.0 : -1.0;
+
+    gl_Position = vec4(x, y, 0.0, 1.0);
 }`;
 
-// Separate programs keep grid math off the opaque image path.
-const fragment = `#version 300 es
+const header = `#version 300 es
 precision highp float;
+
 uniform vec4 rect;
 uniform vec4 tint;
 uniform vec2 units;
-uniform highp sampler2D image;
-uniform vec2 shape;
+
 out vec4 color;
-void main(){
-    vec2 p = (vec2(gl_FragCoord.x,-gl_FragCoord.y)-rect.xy)*units;
-#ifdef IMAGE
-    ivec2 size=textureSize(image,0);
-    color=texelFetch(image,clamp(ivec2(floor(p)),ivec2(0),size-1),0);
-    color.a*=tint.a;
-#else
-    vec2 edge=min(p,rect.zw-p);
-    if(shape.x>0.){
-        vec2 d=fract(p/shape.x)*shape.x;
-        if(all(greaterThanEqual(d,units))) discard;
-    }else if(shape.y>0. && all(greaterThanEqual(edge,units*shape.y))) discard;
-    color=tint;
-#endif
+
+vec2 localPosition() {
+    vec2 device = vec2(gl_FragCoord.x, -gl_FragCoord.y);
+
+    return (device - rect.xy) * units;
+}
+`;
+
+const imageFragment =
+    header +
+    `
+uniform highp sampler2D image;
+
+void main() {
+    ivec2 last = textureSize(image, 0) - 1;
+    ivec2 pixel = ivec2(floor(localPosition()));
+
+    color = texelFetch(image, clamp(pixel, ivec2(0), last), 0);
+    color.a *= tint.a;
 }`;
+
+const shapeFragment =
+    header +
+    `
+uniform vec2 shape;
+
+void main() {
+    vec2 p = localPosition();
+    float pitch = shape.x;
+    float stroke = shape.y;
+
+    if (pitch > 0.0) {
+        vec2 offset = mod(p, pitch);
+
+        if (all(greaterThanEqual(offset, units))) discard;
+    } else if (stroke > 0.0) {
+        vec2 edge = min(p, rect.zw - p);
+
+        if (all(greaterThanEqual(edge, units * stroke))) discard;
+    }
+
+    color = tint;
+}`;
+
+function attach(
+    gl: WebGL2RenderingContext,
+    program: WebGLProgram,
+    type: number,
+    source: string,
+) {
+    const shader = gl.createShader(type);
+
+    if (!shader) throw Error("Cannot allocate shader");
+
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+
+    // WebGL keeps the attached shader alive until program deletion.
+    gl.deleteShader(shader);
+}
 
 export function program(gl: WebGL2RenderingContext, textured: boolean) {
     const p = gl.createProgram();
+
     if (!p) throw Error("Cannot allocate WebGL program");
+
     try {
-        for (const [type, source] of [
-            [gl.VERTEX_SHADER, vertex],
-            [
-                gl.FRAGMENT_SHADER,
-                textured
-                    ? fragment.replace(
-                          "precision highp float;",
-                          "#define IMAGE\nprecision highp float;",
-                      )
-                    : fragment,
-            ],
-        ] as const) {
-            const shader = gl.createShader(type);
-            if (!shader) throw Error("Cannot allocate shader");
-            gl.shaderSource(shader, source);
-            gl.compileShader(shader);
-            gl.attachShader(p, shader);
-            gl.deleteShader(shader);
-        }
+        const fragment = textured ? imageFragment : shapeFragment;
+
+        attach(gl, p, gl.VERTEX_SHADER, vertex);
+        attach(gl, p, gl.FRAGMENT_SHADER, fragment);
         gl.linkProgram(p);
+
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
             const logs = gl
                 .getAttachedShaders(p)
-                ?.map((s) => gl.getShaderInfoLog(s));
+                ?.map((shader) => gl.getShaderInfoLog(shader));
+
             throw Error([gl.getProgramInfoLog(p), ...(logs ?? [])].join("\n"));
         }
+
         return {
             p,
             rect: gl.getUniformLocation(p, "rect"),

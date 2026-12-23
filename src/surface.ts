@@ -1,10 +1,12 @@
 export type Pixels = Uint8Array | Uint8ClampedArray;
+
 interface Region {
     left: number;
     top: number;
     right: number;
     bottom: number;
 }
+
 const LIMIT = 24;
 
 /** A borrowed, tightly packed RGBA8 buffer, top row first, straight alpha. */
@@ -34,61 +36,78 @@ export class Surface {
     /** Mark changed pixels. The default region is the entire surface. */
     update(x = 0, y = 0, width = this.width, height = this.height) {
         if (!this.live) throw Error("Disposed surface");
-        let left = Math.max(0, Math.floor(x)),
-            top = Math.max(0, Math.floor(y));
-        let right = Math.min(this.width, Math.ceil(x + width)),
-            bottom = Math.min(this.height, Math.ceil(y + height));
+
+        let left = Math.max(0, Math.floor(x));
+        let top = Math.max(0, Math.floor(y));
+        let right = Math.min(this.width, Math.ceil(x + width));
+        let bottom = Math.min(this.height, Math.ceil(y + height));
+
         if (!(left < right && top < bottom)) return;
+
         const list = this.regions;
-        let best = Infinity,
-            index = 0;
+        let leastWaste = Infinity;
+        let index = 0;
+
+        // Merge overlapping regions and small gaps first. At capacity,
+        // absorb a new write into the rectangle with the least extra area.
         for (let i = this.count - 1; i >= 0; i--) {
-            const r = list[i];
+            const region = list[i];
+
             if (
-                left >= r.left &&
-                top >= r.top &&
-                right <= r.right &&
-                bottom <= r.bottom
+                left >= region.left &&
+                top >= region.top &&
+                right <= region.right &&
+                bottom <= region.bottom
             )
                 return;
-            const l = Math.min(left, r.left),
-                t = Math.min(top, r.top),
-                b = Math.max(bottom, r.bottom),
-                e = Math.max(right, r.right);
+
+            const mergedLeft = Math.min(left, region.left);
+            const mergedTop = Math.min(top, region.top);
+            const mergedBottom = Math.max(bottom, region.bottom);
+            const mergedRight = Math.max(right, region.right);
+
             const extra =
-                (e - l) * (b - t) -
-                (r.right - r.left) * (r.bottom - r.top) -
+                (mergedRight - mergedLeft) * (mergedBottom - mergedTop) -
+                (region.right - region.left) * (region.bottom - region.top) -
                 (right - left) * (bottom - top);
+
             if (extra <= 16) {
-                left = l;
-                top = t;
-                right = e;
-                bottom = b;
+                left = mergedLeft;
+                top = mergedTop;
+                right = mergedRight;
+                bottom = mergedBottom;
+
                 list[i] = list[--this.count];
-                list[this.count] = r;
-            } else if (extra < best) {
-                best = extra;
+                list[this.count] = region;
+            } else if (extra < leastWaste) {
+                leastWaste = extra;
                 index = i;
             }
         }
+
         if (this.count === LIMIT) {
-            const r = list[index];
-            left = Math.min(left, r.left);
-            top = Math.min(top, r.top);
-            right = Math.max(right, r.right);
-            bottom = Math.max(bottom, r.bottom);
-        } else index = this.count++;
-        const r = (list[index] ??= { left, top, right, bottom });
-        r.left = left;
-        r.top = top;
-        r.right = right;
-        r.bottom = bottom;
+            const region = list[index];
+            left = Math.min(left, region.left);
+            top = Math.min(top, region.top);
+            right = Math.max(right, region.right);
+            bottom = Math.max(bottom, region.bottom);
+        } else {
+            index = this.count++;
+        }
+
+        const region = (list[index] ??= { left, top, right, bottom });
+        region.left = left;
+        region.top = top;
+        region.right = right;
+        region.bottom = bottom;
+
         this.notify();
     }
 
     /** Release all associated GPU tiles. The caller retains the CPU buffer. */
     destroy() {
         if (!this.live) return;
+
         this.live = false;
         this.release(this);
     }

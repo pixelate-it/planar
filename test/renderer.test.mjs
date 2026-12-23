@@ -19,15 +19,19 @@ test("tile offsets, partial upload, loss, reallocation and deletion", () => {
                 obj[key] ?? ((...args) => calls.push([key, ...args])),
         },
     );
+
     const canvas = Object.assign(new EventTarget(), {
         width: 8,
         height: 4,
         getContext: () => gl,
     });
+
     const renderer = new Renderer(canvas, { schedule: () => {} });
     renderer.camera.set(4, 2);
+
     const s = renderer.surface(8, 4);
     renderer.layers.push({ surface: s });
+
     const uploads = () => calls.filter(([name]) => name === "texSubImage2D");
     renderer.render();
     assert.deepEqual(
@@ -45,13 +49,16 @@ test("tile offsets, partial upload, loss, reallocation and deletion", () => {
             [0, 2, 1, 1, 80],
         ],
     );
+
     canvas.dispatchEvent(new Event("webglcontextlost"));
     s.update(0, 0, 1, 1);
     renderer.render();
     assert.equal(uploads().length, 4);
+
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     renderer.render();
     assert.equal(uploads().length, 6);
+
     renderer.destroy();
     renderer.destroy();
     assert.equal(calls.filter(([n]) => n === "deleteTexture").length, 2);

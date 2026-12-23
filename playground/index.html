@@ -54,13 +54,11 @@
     <main>
         <header>
             <h1>Planar</h1>
-            <label><input id="grid" type="checkbox" checked /> Grid</label
-            ><input
-                type="color"
-                id="ink"
-                value="#ffb452"
-                aria-label="Ink"
-            /><button id="reset">Fit canvas</button>
+            <label><input id="grid" type="checkbox" checked /> Grid</label>
+
+            <input type="color" id="ink" value="#ffb452" aria-label="Ink" />
+
+            <button id="reset">Fit canvas</button>
         </header>
         <canvas aria-label="Editable pixel canvas"></canvas>
         <footer>
@@ -69,6 +67,7 @@
     </main>
     <script type="module">
         import { Renderer, Input } from "/dist/index.js";
+
         const canvas = document.querySelector("canvas");
         const output = document.querySelector("output");
         const grid = document.querySelector("#grid");
@@ -83,6 +82,7 @@
                     "128 × 80   /   " + r.camera.zoom.toFixed(2) + "×";
             },
         });
+
         const image = r.surface(128, 80);
         const lines = {
             grid: 1,
@@ -92,26 +92,34 @@
             opacity: 0.22,
         };
         r.layers.push({ surface: image }, lines);
-        for (let y = 0; y < 80; y++)
+
+        function landscape(x, y) {
+            const ridge = 48 + 9 * Math.sin(x / 11) + 5 * Math.cos(x / 5);
+
+            if (y > ridge) return [20, 85, 91, 255];
+            if (y > ridge - 9) return [49, 142, 135, 255];
+
+            const sun = (x - 86) ** 2 + (y - 25) ** 2 < 154;
+
+            return sun ? [255, 206, 113, 255] : [91 + y * 3, 147 + y, 178, 255];
+        }
+
+        for (let y = 0; y < 80; y++) {
             for (let x = 0; x < 128; x++) {
-                const ridge = 48 + 9 * Math.sin(x / 11) + 5 * Math.cos(x / 5);
-                const color =
-                    y > ridge
-                        ? [20, 85, 91]
-                        : y > ridge - 9
-                          ? [49, 142, 135]
-                          : (x - 86) ** 2 + (y - 25) ** 2 < 154
-                            ? [255, 206, 113]
-                            : [91 + y * 3, 147 + y, 178];
-                image.data.set([...color, 255], (y * 128 + x) * 4);
+                image.data.set(landscape(x, y), (y * 128 + x) * 4);
             }
+        }
+
         const input = new Input(canvas, r.camera, {
             tap(e, p) {
                 const world = r.camera.screenToWorld(p.x, p.y);
                 const x = Math.floor(world.x),
                     y = Math.floor(world.y);
+
                 if (x < 0 || y < 0 || x >= 128 || y >= 80) return;
+
                 const c = parseInt(ink.value.slice(1), 16);
+
                 image.data.set(
                     [c >> 16, (c >> 8) & 255, c & 255, 255],
                     (y * 128 + x) * 4,
@@ -119,6 +127,7 @@
                 image.update(x, y, 1, 1);
             },
         });
+
         const fit = () =>
             r.camera.set(
                 64,

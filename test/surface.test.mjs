@@ -13,6 +13,7 @@ test("borrow bytes, merge neighboring rows, keep distant writes separate", () =>
         () => freed++,
     );
     assert.equal(s.data, bytes);
+
     for (let i = 0; i < 64; i++) s.update(-1, i, 65, 1);
     s.update(1023, 1023, 1, 1);
     assert.deepEqual(s.regions.slice(0, s.count), [
@@ -32,9 +33,12 @@ test("bounded dirty storage covers every scattered write", () => {
         () => {},
         () => {},
     );
+
     const edits = Array.from({ length: 512 }, (_, i) => [i, (i * 151) % 512]);
+
     for (const [x, y] of edits) s.update(x, y, 1, 1);
     assert.ok(s.count <= 24);
+
     for (const [x, y] of edits)
         assert.ok(
             s.regions
