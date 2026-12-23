@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Planar · Pixel playground</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #101920;
+      color: #e9fff7;
+      font: 15px system-ui;
+    }
+    main {
+      width: min(96vw, 1060px);
+      margin: 4vh auto;
+    }
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 16px 0;
+    }
+    h1 {
+      font-size: 23px;
+      margin: 0 auto 0 0;
+      letter-spacing: -0.03em;
+    }
+    button {
+      color: inherit;
+      background: #20313a;
+      border: 1px solid #43575b;
+      padding: 9px 16px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 68vh;
+      border-radius: 10px;
+      cursor: crosshair;
+    }
+    output {
+      margin-left: auto;
+      font: 14px monospace;
+      color: #6ce4bd;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>Planar</h1>
+      <label><input id="grid" type="checkbox" checked /> Grid</label
+      ><input type="color" id="ink" value="#ffb452" aria-label="Ink" /><button
+        id="reset"
+      >
+        Fit canvas
+      </button>
+    </header>
+    <canvas aria-label="Editable pixel canvas"></canvas>
+    <footer>
+      Drag to pan · Wheel or pinch to zoom · Tap to paint<output></output>
+    </footer>
+  </main>
+  <script type="module">
+    import { Renderer, Input } from "/dist/index.js";
+    const canvas = document.querySelector("canvas");
+    const output = document.querySelector("output");
+    const grid = document.querySelector("#grid");
+    const ink = document.querySelector("#ink");
+    const r = new Renderer(canvas, {
+      background: 0x17262e,
+      minZoom: 0.5,
+      maxZoom: 100,
+      animate() {
+        lines.visible = grid.checked && r.camera.zoom >= 5;
+        output.textContent = "128 × 80   /   " + r.camera.zoom.toFixed(2) + "×";
+      },
+    });
+    const image = r.surface(128, 80);
+    const lines = {
+      grid: 1,
+      width: 128,
+      height: 80,
+      color: 0x0b2434,
+      opacity: 0.22,
+    };
+    r.layers.push({ surface: image }, lines);
+    for (let y = 0; y < 80; y++)
+      for (let x = 0; x < 128; x++) {
+        const ridge = 48 + 9 * Math.sin(x / 11) + 5 * Math.cos(x / 5);
+        const color =
+          y > ridge
+            ? [20, 85, 91]
+            : y > ridge - 9
+              ? [49, 142, 135]
+              : (x - 86) ** 2 + (y - 25) ** 2 < 154
+                ? [255, 206, 113]
+                : [91 + y * 3, 147 + y, 178];
+        image.data.set([...color, 255], (y * 128 + x) * 4);
+      }
+    const input = new Input(canvas, r.camera, {
+      tap(e, p) {
+        const world = r.camera.screenToWorld(p.x, p.y);
+        const x = Math.floor(world.x),
+          y = Math.floor(world.y);
+        if (x < 0 || y < 0 || x >= 128 || y >= 80) return;
+        const c = parseInt(ink.value.slice(1), 16);
+        image.data.set(
+          [c >> 16, (c >> 8) & 255, c & 255, 255],
+          (y * 128 + x) * 4,
+        );
+        image.update(x, y, 1, 1);
+      },
+    });
+    const fit = () =>
+      r.camera.set(
+        64,
+        40,
+        0.9 * Math.min(r.camera.width / 128, r.camera.height / 80),
+      );
+    fit();
+    document.querySelector("#reset").onclick = fit;
+    grid.onchange = r.invalidate;
+    new ResizeObserver(() =>
+      r.resize(canvas.clientWidth, canvas.clientHeight),
+    ).observe(canvas);
+  </script>
+</html>
