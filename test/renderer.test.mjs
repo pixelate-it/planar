@@ -3,57 +3,58 @@ import assert from "node:assert/strict";
 import { Renderer } from "../dist/index.js";
 
 test("tile offsets, partial upload, loss, reallocation and deletion", () => {
-  const calls = [];
-  const gl = new Proxy(
-    {
-      getParameter: () => 4,
-      drawingBufferWidth: 8,
-      drawingBufferHeight: 4,
-      createProgram: () => ({}),
-      createShader: () => ({}),
-      createTexture: () => ({}),
-      getProgramParameter: () => true,
-    },
-    {
-      get: (obj, key) => obj[key] ?? ((...args) => calls.push([key, ...args])),
-    },
-  );
-  const canvas = Object.assign(new EventTarget(), {
-    width: 8,
-    height: 4,
-    getContext: () => gl,
-  });
-  const renderer = new Renderer(canvas, { schedule: () => {} });
-  renderer.camera.set(4, 2);
-  const s = renderer.surface(8, 4);
-  renderer.layers.push({ surface: s });
-  const uploads = () => calls.filter(([name]) => name === "texSubImage2D");
-  renderer.render();
-  assert.deepEqual(
-    uploads().map((a) => a.at(-1)),
-    [0, 16],
-  );
-  s.update(3, 2, 2, 1);
-  renderer.render();
-  assert.deepEqual(
-    uploads()
-      .slice(2)
-      .map((a) => [...a.slice(3, 7), a.at(-1)]),
-    [
-      [3, 2, 1, 1, 76],
-      [0, 2, 1, 1, 80],
-    ],
-  );
-  canvas.dispatchEvent(new Event("webglcontextlost"));
-  s.update(0, 0, 1, 1);
-  renderer.render();
-  assert.equal(uploads().length, 4);
-  canvas.dispatchEvent(new Event("webglcontextrestored"));
-  renderer.render();
-  assert.equal(uploads().length, 6);
-  renderer.destroy();
-  renderer.destroy();
-  assert.equal(calls.filter(([n]) => n === "deleteTexture").length, 2);
-  assert.equal(calls.filter(([n]) => n === "deleteProgram").length, 2);
-  assert.throws(() => s.update());
+    const calls = [];
+    const gl = new Proxy(
+        {
+            getParameter: () => 4,
+            drawingBufferWidth: 8,
+            drawingBufferHeight: 4,
+            createProgram: () => ({}),
+            createShader: () => ({}),
+            createTexture: () => ({}),
+            getProgramParameter: () => true,
+        },
+        {
+            get: (obj, key) =>
+                obj[key] ?? ((...args) => calls.push([key, ...args])),
+        },
+    );
+    const canvas = Object.assign(new EventTarget(), {
+        width: 8,
+        height: 4,
+        getContext: () => gl,
+    });
+    const renderer = new Renderer(canvas, { schedule: () => {} });
+    renderer.camera.set(4, 2);
+    const s = renderer.surface(8, 4);
+    renderer.layers.push({ surface: s });
+    const uploads = () => calls.filter(([name]) => name === "texSubImage2D");
+    renderer.render();
+    assert.deepEqual(
+        uploads().map((a) => a.at(-1)),
+        [0, 16],
+    );
+    s.update(3, 2, 2, 1);
+    renderer.render();
+    assert.deepEqual(
+        uploads()
+            .slice(2)
+            .map((a) => [...a.slice(3, 7), a.at(-1)]),
+        [
+            [3, 2, 1, 1, 76],
+            [0, 2, 1, 1, 80],
+        ],
+    );
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    s.update(0, 0, 1, 1);
+    renderer.render();
+    assert.equal(uploads().length, 4);
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    renderer.render();
+    assert.equal(uploads().length, 6);
+    renderer.destroy();
+    renderer.destroy();
+    assert.equal(calls.filter(([n]) => n === "deleteTexture").length, 2);
+    assert.equal(calls.filter(([n]) => n === "deleteProgram").length, 2);
+    assert.throws(() => s.update());
 });

@@ -32,24 +32,24 @@ pixels.data.fill(255);
 view.layers.push({ surface: pixels, x: -128, y: -128 });
 view.camera.set(0, 0, 2.5);
 const controls = new Input(canvas, view.camera, {
-  tap(event, p) {
-    const world = view.camera.screenToWorld(p.x, p.y);
-    const x = Math.floor(world.x + 128);
-    const y = Math.floor(world.y + 128);
-    if (x < 0 || y < 0 || x >= 256 || y >= 256) return;
-    pixels.data.set([35, 122, 224, 255], 4 * (y * 256 + x));
-    pixels.update(x, y, 1, 1);
-  }
+    tap(event, p) {
+        const world = view.camera.screenToWorld(p.x, p.y);
+        const x = Math.floor(world.x + 128);
+        const y = Math.floor(world.y + 128);
+        if (x < 0 || y < 0 || x >= 256 || y >= 256) return;
+        pixels.data.set([35, 122, 224, 255], 4 * (y * 256 + x));
+        pixels.update(x, y, 1, 1);
+    },
 });
 const observer = new ResizeObserver(() =>
-  view.resize(canvas.clientWidth, canvas.clientHeight)
+    view.resize(canvas.clientWidth, canvas.clientHeight),
 );
 observer.observe(canvas);
 
 function unmount() {
-  observer.disconnect();
-  controls.destroy();
-  view.destroy();
+    observer.disconnect();
+    controls.destroy();
+    view.destroy();
 }
 ```
 
@@ -107,3 +107,8 @@ format. No indexed-rendering speedup has been measured.
 ## License
 
 Mozilla Public License 2.0. See [LICENSE](LICENSE).
+
+## Formatting
+
+Run `pnpm format` to apply Prettier or `pnpm format:check` for the same
+read-only check used in CI.

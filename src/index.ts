@@ -1,8 +1,8 @@
 export {
-  Camera,
-  type CameraOptions,
-  type Point,
-  type Bounds,
+    Camera,
+    type CameraOptions,
+    type Point,
+    type Bounds,
 } from "./camera.js";
 export { Surface, type Pixels } from "./surface.js";
 export { Renderer, type RendererOptions, type Layer } from "./renderer.js";

@@ -29,42 +29,44 @@ void main(){
 }`;
 
 export function program(gl: WebGL2RenderingContext, textured: boolean) {
-  const p = gl.createProgram();
-  if (!p) throw Error("Cannot allocate WebGL program");
-  try {
-    for (const [type, source] of [
-      [gl.VERTEX_SHADER, vertex],
-      [
-        gl.FRAGMENT_SHADER,
-        textured
-          ? fragment.replace(
-              "precision highp float;",
-              "#define IMAGE\nprecision highp float;",
-            )
-          : fragment,
-      ],
-    ] as const) {
-      const shader = gl.createShader(type);
-      if (!shader) throw Error("Cannot allocate shader");
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      gl.attachShader(p, shader);
-      gl.deleteShader(shader);
+    const p = gl.createProgram();
+    if (!p) throw Error("Cannot allocate WebGL program");
+    try {
+        for (const [type, source] of [
+            [gl.VERTEX_SHADER, vertex],
+            [
+                gl.FRAGMENT_SHADER,
+                textured
+                    ? fragment.replace(
+                          "precision highp float;",
+                          "#define IMAGE\nprecision highp float;",
+                      )
+                    : fragment,
+            ],
+        ] as const) {
+            const shader = gl.createShader(type);
+            if (!shader) throw Error("Cannot allocate shader");
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            gl.attachShader(p, shader);
+            gl.deleteShader(shader);
+        }
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+            const logs = gl
+                .getAttachedShaders(p)
+                ?.map((s) => gl.getShaderInfoLog(s));
+            throw Error([gl.getProgramInfoLog(p), ...(logs ?? [])].join("\n"));
+        }
+        return {
+            p,
+            rect: gl.getUniformLocation(p, "rect"),
+            units: gl.getUniformLocation(p, "units"),
+            tint: gl.getUniformLocation(p, "tint"),
+            shape: gl.getUniformLocation(p, "shape"),
+        };
+    } catch (error) {
+        gl.deleteProgram(p);
+        throw error;
     }
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-      const logs = gl.getAttachedShaders(p)?.map((s) => gl.getShaderInfoLog(s));
-      throw Error([gl.getProgramInfoLog(p), ...(logs ?? [])].join("\n"));
-    }
-    return {
-      p,
-      rect: gl.getUniformLocation(p, "rect"),
-      units: gl.getUniformLocation(p, "units"),
-      tint: gl.getUniformLocation(p, "tint"),
-      shape: gl.getUniformLocation(p, "shape"),
-    };
-  } catch (error) {
-    gl.deleteProgram(p);
-    throw error;
-  }
 }
