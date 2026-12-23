@@ -36,6 +36,7 @@ export class Surface {
     /** Mark changed pixels. The default region is the entire surface. */
     update(x = 0, y = 0, width = this.width, height = this.height) {
         if (!this.live) throw Error("Disposed surface");
+        if (!(width > 0 && height > 0)) return;
 
         let left = Math.max(0, Math.floor(x));
         let top = Math.max(0, Math.floor(y));
@@ -102,6 +103,28 @@ export class Surface {
         region.bottom = bottom;
 
         this.notify();
+    }
+
+    /** @internal Collapse overlapping transfers once a full upload costs fewer bytes. */
+    prepareUpload() {
+        if (this.count < 2) return;
+
+        let area = 0;
+
+        for (let i = 0; i < this.count; i++) {
+            const rect = this.regions[i];
+
+            area += (rect.right - rect.left) * (rect.bottom - rect.top);
+        }
+
+        if (area < this.width * this.height) return;
+
+        const full = this.regions[0];
+
+        full.left = full.top = 0;
+        full.right = this.width;
+        full.bottom = this.height;
+        this.count = 1;
     }
 
     /** Release all associated GPU tiles. The caller retains the CPU buffer. */

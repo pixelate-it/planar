@@ -25,6 +25,7 @@ test("borrow bytes, merge neighboring rows, keep distant writes separate", () =>
     assert.equal(freed, 1);
     assert.throws(() => s.update());
 });
+
 test("bounded dirty storage covers every scattered write", () => {
     const s = new Surface(
         512,
@@ -51,4 +52,40 @@ test("bounded dirty storage covers every scattered write", () => {
                         y < r.bottom,
                 ),
         );
+});
+
+test("ignore empty edits and cap fragmented uploads at one surface", () => {
+    const size = 1024;
+    const bytes = new Uint8Array(size * size * 4);
+    const surface = new Surface(
+        size,
+        size,
+        bytes,
+        () => {},
+        () => {},
+    );
+
+    surface.update(0.5, 0.5, 0, 3);
+    assert.equal(surface.count, 0);
+
+    let seed = 21317;
+
+    function coordinate() {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+
+        return Math.floor((size * seed) / 2 ** 32);
+    }
+
+    for (let i = 0; i < 4096; i++) {
+        surface.update(coordinate(), coordinate(), 1, 1);
+    }
+
+    surface.prepareUpload();
+
+    const area = surface.regions
+        .slice(0, surface.count)
+        .reduce((sum, r) => sum + (r.right - r.left) * (r.bottom - r.top), 0);
+
+    assert.ok(area <= size * size);
+    assert.ok(surface.count >= 1);
 });

@@ -202,6 +202,7 @@ export class Renderer {
     private flush(surface: Surface, tiles: Tile[]) {
         const gl = this.gl;
 
+        surface.prepareUpload();
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, surface.width);
 
         for (const tile of tiles) {
